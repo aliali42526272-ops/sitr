@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>سِتر — متصفح بيحمي خصوصيتك</title>
+<meta name="description" content="سر متصفح بيقرا الصفحة على السيرفر وبيبعتلك النص بس. الإعلانات والمتتبعات ما بتوصلش جهازك أصلاً.">
+<meta name="theme-color" content="#0a0a0a">
+<meta name="color-scheme" content="light dark">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0a0a'/%3E%3Ccircle cx='32' cy='26' r='11' fill='none' stroke='%23fff' stroke-width='5'/%3E%3Cpath d='M28 36h8l-4 14z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <button class="brand" id="btn-home" aria-label="سِتر" title="سِتر">سِتر</button>
+    <div class="nav" role="group">
+      <button class="ic" id="btn-back" aria-label="رجوع" title="رجوع">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="ic" id="btn-fwd" aria-label="تقدم" title="تقدم">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="ic" id="btn-reload" aria-label="تحديث" title="تحديث">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2.6 6M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <form class="omni" id="omni" autocomplete="off">
+      <input id="addr" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocapitalize="off" autocomplete="off" dir="auto" placeholder="لينك أو سؤال">
+      <button class="go" type="submit" aria-label="افتح">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </form>
+    <button class="ic tabs-btn" id="btn-tabs" aria-label="التبويبات" title="التبويبات">
+      <span id="tabcount">1</span>
+    </button>
+    <button class="ic" id="btn-menu" aria-label="القائمة" title="القائمة">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </header>
+  <div class="tabbar" id="tabbar" hidden></div>
+  <main id="view" class="view" aria-live="polite"></main>
+</div>
+
+<div class="menu" id="menu" hidden>
+  <button data-act="lang" id="menu-lang">English</button>
+  <button data-act="about" id="menu-about">عن سر</button>
+  <button data-act="install" id="menu-install">ثبّت على الشاشة</button>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-in">
+    <div class="sheet-head">
+      <strong id="sheet-title">اسأل عن الصفحة</strong>
+      <button class="ic" id="sheet-close" aria-label="اقفل">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body" id="sheet-body"></div>
+    <form class="askform" id="askform" autocomplete="off">
+      <input id="askinput" type="text" dir="auto" placeholder="اكتب سؤالك عن الصفحة" autocomplete="off">
+      <button class="go" type="submit" aria-label="دوّر">دوّر</button>
+    </form>
+  </div>
+</div>
+
+<script src="/app.js" defer></script>
+</body>
+</html>
