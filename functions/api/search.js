@@ -99,15 +99,16 @@ export async function onRequestGet({ request }) {
   const q = ((new URL(request.url).searchParams.get('q') || '') + '').trim().slice(0, 300);
   if (!q) return json({ ok: false, results: [] }, 400);
 
+  const wanted = ((new URL(request.url).searchParams.get('engine') || 'bing') + '').toLowerCase();
   let results = [];
-  let engine = 'bing';
+  let engine = wanted === 'ddg' ? 'ddg' : 'bing';
   try {
-    results = await bing(q);
+    results = engine === 'ddg' ? await ddg(q) : await bing(q);
   } catch {}
   if (!results.length) {
-    engine = 'ddg';
+    engine = engine === 'ddg' ? 'bing' : 'ddg';
     try {
-      results = await ddg(q);
+      results = engine === 'ddg' ? await ddg(q) : await bing(q);
     } catch {}
   }
   return json({ ok: results.length > 0, q, engine, results }, 200, 'public, s-maxage=300');
