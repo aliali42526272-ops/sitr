@@ -141,7 +141,7 @@ html[dir="rtl"] .omni .go svg { transform: scaleX(-1); }
 .site { font-size: 12.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); font-family: var(--mono); }
 .dochead h1 { font-size: clamp(24px, 5vw, 33px); line-height: 1.25; letter-spacing: -0.02em; margin: 10px 0 8px; }
 .docmeta { font-size: 13px; color: var(--ink-3); display: flex; gap: 10px; flex-wrap: wrap; }
-.prose { font-size: 17.5px; line-height: 1.85; }
+.prose { font-size: 17.5px; line-height: 1.85; overflow-x: hidden; max-width: 100%; }
 .prose[dir="rtl"] { line-height: 1.95; }
 .prose p { margin: 0 0 1.05em; }
 .prose h2 { font-size: 21px; margin: 1.6em 0 .5em; letter-spacing: -0.01em; }
@@ -156,7 +156,9 @@ html[dir="rtl"] .omni .go svg { transform: scaleX(-1); }
 .prose figcaption { font-size: 13px; color: var(--ink-3); text-align: center; margin-top: 6px; }
 .prose pre, .prose code { font-family: var(--mono); font-size: 14px; direction: ltr; unicode-bidi: isolate; text-align: left; }
 .prose pre { overflow-x: auto; background: var(--fill); padding: 14px; border-radius: 10px; }
-.prose table { width: 100%; border-collapse: collapse; font-size: 14.5px; display: block; overflow-x: auto; }
+.prose table { width: 100%; max-width: 100%; border-collapse: collapse; font-size: 14.5px; display: block; overflow-x: auto; }
+.prose > * { max-width: 100%; }
+.prose img, .prose video, .prose iframe { max-width: 100%; height: auto; }
 .prose td, .prose th { border: 1px solid var(--line); padding: 7px 9px; text-align: start; }
 .prose hr { border: 0; border-top: 1px solid var(--line); margin: 2em 0; }
 
