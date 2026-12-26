@@ -75,6 +75,16 @@ function decodeEntities(s) {
     .replace(/&raquo;/g, '»');
 }
 
+function tidy(html) {
+  let out = html;
+  for (let i = 0; i < 3; i++) {
+    out = out
+      .replace(/<(li|p|div|span|ul|ol|figure|figcaption|td|th|blockquote|h[1-6])\b[^>]*>\s*<\/\1>/gi, '')
+      .replace(/<(li|p|div|span|ul|ol|figure|td|th)\b[^>]*>(?:\s|&nbsp;|<!--[^>]*-->)*<\/\1>/gi, '');
+  }
+  return out;
+}
+
 function stripTags(html) {
   return decodeEntities(
     html
@@ -310,7 +320,7 @@ export async function onRequestGet({ request }) {
       excerpt: '',
       lang: ogLang,
       dir,
-      html: body.slice(0, 900000),
+      html: tidy(body).slice(0, 900000),
       text: text.slice(0, 200000),
       chars,
       bytes: full.length,
