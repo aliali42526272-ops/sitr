@@ -55,6 +55,18 @@ const STR = {
     newTab: 'تبويب جديد',
     back: 'رجوع',
     privacy: 'الصفحة دي وصلتك كنص بس.',
+    settings: 'الإعدادات',
+    theme: 'المظهر',
+    themeSystem: 'النظام',
+    themeLight: 'فاتح',
+    themeDark: 'غامق',
+    textSize: 'حجم النص',
+    engine: 'محرك البحث',
+    language: 'اللغة',
+    data: 'بياناتي',
+    clear: 'امسح بيانات التصفح',
+    privacyLine: 'مفيش حساب، ومفيش سجل للصفحات اللي بتزورها، والسيرفر بيشوف اللينك اللي طلبته بس.',
+    blockedTitle: 'اللي اتحجب قبل ما يوصل جهازك',
   },
   en: {
     placeholder: 'Link or question',
@@ -109,6 +121,18 @@ const STR = {
     newTab: 'New tab',
     back: 'Back',
     privacy: 'This page reached you as text only.',
+    settings: 'Settings',
+    theme: 'Appearance',
+    themeSystem: 'System',
+    themeLight: 'Light',
+    themeDark: 'Dark',
+    textSize: 'Text size',
+    engine: 'Search engine',
+    language: 'Language',
+    data: 'My data',
+    clear: 'Clear browsing data',
+    privacyLine: 'No account, no log of the pages you visit, and the server only sees the link you asked for.',
+    blockedTitle: 'Blocked before it reached you',
   }
 };
 
@@ -159,14 +183,33 @@ async function apiPost(name, body) {
   return null;
 }
 
+const DEFAULTS = { theme: 'system', size: 2, engine: 'bing', lang: 'ar' };
+
+function loadSettings() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem('sitr:settings') || '{}') || {}; } catch { s = {}; }
+  return Object.assign({}, DEFAULTS, s);
+}
+
 const state = {
   tabs: [],
   active: -1,
-  lang: (() => {
-    try { return localStorage.getItem('sirr:lang') || 'ar'; } catch { return 'ar'; }
-  })(),
+  settings: loadSettings(),
   installPrompt: null
 };
+state.lang = state.settings.lang;
+
+function saveSettings() {
+  try { localStorage.setItem('sitr:settings', JSON.stringify(state.settings)); } catch {}
+}
+
+function applySettings() {
+  const r = document.documentElement;
+  r.setAttribute('data-theme', state.settings.theme);
+  r.setAttribute('data-size', String(state.settings.size));
+  r.lang = state.settings.lang;
+  r.dir = state.settings.lang === 'ar' ? 'rtl' : 'ltr';
+}
 
 const T = (key, ...args) => {
   const v = STR[state.lang][key];
@@ -260,7 +303,7 @@ async function load(t, input, opts = {}) {
         t.doc = null;
       }
     } else {
-      const d = await apiGet('search', { q });
+      const d = await apiGet('search', { q, engine: state.settings.engine });
       t.view = 'search';
       t.results = (d && d.results) || [];
       t.title = q;
@@ -296,16 +339,19 @@ function render() {
   if (!t) return;
   const view = $('#view');
   view.innerHTML = '';
-  document.documentElement.lang = state.lang;
-  document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
+  state.lang = state.settings.lang;
+  applySettings();
   $('#addr').placeholder = T('placeholder');
   $('#addr').value = t.view === 'home' ? '' : (t.view === 'search' ? t.query : t.url);
-  $('#tabcount').textContent = String(state.tabs.length);
   $('#btn-back').disabled = t.idx <= 0;
   $('#btn-fwd').disabled = t.idx >= t.hist.length - 1;
-  $('#menu-lang').textContent = T('lang');
-  $('#menu-about').textContent = T('about');
-  $('#menu-install').textContent = T('install');
+  const shield = $('#btn-shield');
+  const n = t.view === 'page' && t.doc && t.doc.removed
+    ? (t.doc.removed.scripts || 0) + (t.doc.removed.iframes || 0) + (t.doc.removed.hosts || 0)
+    : 0;
+  $('#shieldcount').textContent = String(n);
+  shield.classList.toggle('off', n === 0);
+  shield.title = T('blockedTitle');
   renderTabs();
 
   if (t.loading) {
@@ -325,8 +371,6 @@ function render() {
 function renderTabs() {
   const bar = $('#tabbar');
   bar.innerHTML = '';
-  if (state.tabs.length < 2 && bar.hidden) return;
-  bar.hidden = false;
   state.tabs.forEach((t, i) => {
     const chip = el('div', 'tabchip' + (i === state.active ? ' on' : ''));
     const label = el('span', null, t.title || T('newTab'));
@@ -339,10 +383,6 @@ function renderTabs() {
     chip.addEventListener('click', () => { state.active = i; render(); });
     bar.appendChild(chip);
   });
-  const add = el('div', 'tabchip');
-  add.appendChild(el('span', null, '+ ' + T('newTab')));
-  add.addEventListener('click', () => newTab(null));
-  bar.appendChild(add);
 }
 
 function renderHome(view) {
@@ -620,6 +660,109 @@ function renderAnswer(res, question) {
   }
 }
 
+/* ---------------- settings ---------------- */
+function openSettings() {
+  const sheet = $('#settings');
+  sheet.hidden = false;
+  renderSettings();
+}
+
+function renderSettings() {
+  const box = $('#settings-in');
+  box.innerHTML = '';
+  const head = el('div', 'sheet-head');
+  head.appendChild(el('strong', null, T('settings')));
+  const close = el('button', 'ic');
+  close.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  close.addEventListener('click', () => { $('#settings').hidden = true; });
+  head.appendChild(close);
+  box.appendChild(head);
+
+  const wrap = el('div', 'set');
+
+  const themeSec = el('div');
+  themeSec.appendChild(el('h4', null, T('theme')));
+  const tseg = el('div', 'seg');
+  [['system', T('themeSystem')], ['light', T('themeLight')], ['dark', T('themeDark')]].forEach(([v, label]) => {
+    const b = el('button', state.settings.theme === v ? 'on' : '', label);
+    b.addEventListener('click', () => { state.settings.theme = v; saveSettings(); applySettings(); renderSettings(); });
+    tseg.appendChild(b);
+  });
+  themeSec.appendChild(tseg);
+  wrap.appendChild(themeSec);
+
+  const sizeSec = el('div');
+  sizeSec.appendChild(el('h4', null, T('textSize')));
+  const sseg = el('div', 'seg');
+  [1, 2, 3, 4].forEach((v) => {
+    const b = el('button', state.settings.size === v ? 'on' : '', 'A');
+    b.style.fontSize = (12 + v * 2) + 'px';
+    b.addEventListener('click', () => { state.settings.size = v; saveSettings(); applySettings(); renderSettings(); });
+    sseg.appendChild(b);
+  });
+  sizeSec.appendChild(sseg);
+  wrap.appendChild(sizeSec);
+
+  const engSec = el('div');
+  engSec.appendChild(el('h4', null, T('engine')));
+  const eseg = el('div', 'seg');
+  [['bing', 'Bing'], ['ddg', 'DuckDuckGo']].forEach(([v, label]) => {
+    const b = el('button', state.settings.engine === v ? 'on' : '', label);
+    b.addEventListener('click', () => { state.settings.engine = v; saveSettings(); renderSettings(); });
+    eseg.appendChild(b);
+  });
+  engSec.appendChild(eseg);
+  wrap.appendChild(engSec);
+
+  const langSec = el('div');
+  langSec.appendChild(el('h4', null, T('language')));
+  const lseg = el('div', 'seg');
+  [['ar', 'العربية'], ['en', 'English']].forEach(([v, label]) => {
+    const b = el('button', state.settings.lang === v ? 'on' : '', label);
+    b.addEventListener('click', () => { state.settings.lang = v; state.lang = v; saveSettings(); applySettings(); renderSettings(); render(); });
+    lseg.appendChild(b);
+  });
+  langSec.appendChild(lseg);
+  wrap.appendChild(langSec);
+
+  const dataSec = el('div');
+  dataSec.appendChild(el('h4', null, T('data')));
+  const clear = el('button', 'danger', T('clear'));
+  clear.addEventListener('click', async () => {
+    try {
+      localStorage.clear();
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    } catch {}
+    state.settings = Object.assign({}, DEFAULTS);
+    state.lang = state.settings.lang;
+    applySettings();
+    state.tabs = [];
+    state.active = -1;
+    newTab(null);
+    $('#settings').hidden = true;
+  });
+  dataSec.appendChild(clear);
+  wrap.appendChild(dataSec);
+
+  wrap.appendChild(el('div', 'privacyline', T('privacyLine')));
+  box.appendChild(wrap);
+}
+
+function showShieldPop() {
+  const pop = $('#shieldpop');
+  const t = activeTab();
+  if (!pop || !t || !t.doc || !t.doc.removed) {
+    if (pop) pop.hidden = true;
+    return;
+  }
+  pop.innerHTML = '';
+  pop.appendChild(el('b', null, T('blockedTitle')));
+  pop.appendChild(el('div', null, T('receipt', t.doc.removed)));
+  pop.appendChild(el('div', null, T('receipt2')));
+  pop.hidden = !pop.hidden;
+}
+
 /* ---------------- events ---------------- */
 function wire() {
   $('#omni').addEventListener('submit', (e) => {
@@ -636,50 +779,14 @@ function wire() {
     if (t.view === 'search') load(t, t.query, { push: false });
     else if (t.url) load(t, t.url, { push: false });
   });
-  $('#btn-tabs').addEventListener('click', () => {
-    const bar = $('#tabbar');
-    if (state.tabs.length < 2) { newTab(null); return; }
-    bar.hidden = !bar.hidden;
-    if (!bar.hidden) renderTabs();
-  });
-  $('#btn-menu').addEventListener('click', (e) => {
+  $('#btn-newtab').addEventListener('click', () => newTab(null));
+  $('#btn-settings').addEventListener('click', openSettings);
+  $('#btn-shield').addEventListener('click', (e) => {
     e.stopPropagation();
-    $('#menu').hidden = !$('#menu').hidden;
+    showShieldPop();
   });
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('#menu') && !e.target.closest('#btn-menu')) $('#menu').hidden = true;
-  });
-  $('#menu').addEventListener('click', (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    const act = b.getAttribute('data-act');
-    $('#menu').hidden = true;
-    if (act === 'lang') {
-      state.lang = state.lang === 'ar' ? 'en' : 'ar';
-      try { localStorage.setItem('sirr:lang', state.lang); } catch {}
-      render();
-    }
-    if (act === 'about') {
-      $('#sheet').hidden = false;
-      $('#sheet-title').textContent = T('about');
-      const body = $('#sheet-body');
-      body.innerHTML = '';
-      T('aboutBody').split('\n\n').forEach((p) => body.appendChild(el('p', null, p)));
-      $('#askform').style.display = 'none';
-    }
-    if (act === 'install') {
-      if (state.installPrompt) { state.installPrompt.prompt(); state.installPrompt = null; }
-      else {
-        $('#sheet').hidden = false;
-        $('#sheet-title').textContent = T('install');
-        const body = $('#sheet-body');
-        body.innerHTML = '';
-        body.appendChild(el('p', null, state.lang === 'ar'
-          ? 'من قائمة المتصفح: شارك ← إضافة إلى الشاشة الرئيسية.'
-          : 'From the browser menu: Share, then Add to Home Screen.'));
-        $('#askform').style.display = 'none';
-      }
-    }
+    if (!e.target.closest('#shieldpop') && !e.target.closest('#btn-shield')) $('#shieldpop').hidden = true;
   });
   $('#sheet-close').addEventListener('click', closeAsk);
   $('#sheet').addEventListener('click', (e) => { if (e.target.id === 'sheet') closeAsk(); });
@@ -699,7 +806,7 @@ function wire() {
   $('#addr').addEventListener('focus', (e) => e.target.select());
   window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); state.installPrompt = e; });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { closeAsk(); $('#menu').hidden = true; }
+    if (e.key === 'Escape') { closeAsk(); $('#menu') && ($('#menu').hidden = true); $('#settings').hidden = true; $('#shieldpop').hidden = true; }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'l') { e.preventDefault(); $('#addr').focus(); }
   });
 }
