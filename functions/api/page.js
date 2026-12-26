@@ -1,13 +1,22 @@
 /**
- * Sirr — the reader, on Cloudflare Pages Functions (Workers runtime).
+ * Sitr — the reader, on Cloudflare Pages Functions (Workers runtime).
  * GET /api/page?url=...
+ *
  * Fetches the page, strips every script, ad frame and third-party request,
  * and returns clean HTML + the plain text.
+ *
+ * Coverage: if a site refuses the first request, we try a second browser
+ * identity, then the page's own AMP variant, and only then a text-only
+ * extraction service. The honest refusal stays for logins, paywalls and
+ * pages that are pure JavaScript.
  */
 
-const UA =
+const UA_DESKTOP =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36';
-const MAX_BYTES = 3145728;
+const UA_FIREFOX =
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0';
+const UA_PHONE =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
 
 const KEEP = new Set([
   'body', 'p', 'div', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ul', 'ol', 'li',
@@ -30,8 +39,6 @@ const ATTRS = {
   th: ['colspan', 'rowspan', 'scope'],
   time: ['datetime']
 };
-
-const BOILER = /(^|[-_ ])(ad|ads|advert|adsbygoogle|sponsor|promo|banner|cookie|consent|newsletter|subscribe|share|social|related|comments|sidebar|menu|navbar|breadcrumb|popup|modal|paywall|outbrain|taboola)([-_ ]|$)/i;
 
 function json(data, status = 200, cache = 'no-store') {
   return new Response(JSON.stringify(data), {
@@ -113,54 +120,29 @@ function arabicRatio(text) {
   return ar / letters.length;
 }
 
-export async function onRequestGet({ request }) {
-  const reqUrl = new URL(request.url);
-  const raw = (reqUrl.searchParams.get('url') || '').trim();
-  if (!raw) return json({ ok: false, reason: 'badurl' }, 400);
-
-  let target;
+async function tryFetch(url, ua, lang, timeout = 9000) {
   try {
-    target = new URL(raw);
-  } catch {
-    return json({ ok: false, reason: 'badurl' }, 400);
-  }
-  if (!/^https?:$/.test(target.protocol) || badHost(target.hostname)) {
-    return json({ ok: false, reason: 'badurl' }, 400);
-  }
-
-  const started = Date.now();
-  let upstream;
-  try {
-    upstream = await fetch(target.toString(), {
+    const res = await fetch(url, {
       redirect: 'follow',
-      signal: AbortSignal.timeout(9000),
+      signal: AbortSignal.timeout(timeout),
       headers: {
-        'user-agent': UA,
-        accept: 'text/html,application/xhtml+xml,text/plain;q=0.8',
-        'accept-language': 'ar,en;q=0.8'
+        'user-agent': ua,
+        accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,text/plain;q=0.8,*/*;q=0.7',
+        'accept-language': lang,
+        'cache-control': 'no-cache',
+        'upgrade-insecure-requests': '1'
       }
     });
-  } catch (err) {
-    const timedOut = /timeout|abort/i.test(String(err && err.name) + String(err && err.message));
-    return json({ ok: false, reason: timedOut ? 'timeout' : 'network', url: target.toString() });
+    return res;
+  } catch {
+    return null;
   }
+}
 
-  const finalUrl = upstream.url || target.toString();
-  const type = (upstream.headers.get('content-type') || '').toLowerCase();
-
-  if ([401, 403, 429, 451].includes(upstream.status)) {
-    return json({ ok: false, reason: 'refused', status: upstream.status, url: finalUrl });
-  }
-  if (upstream.status >= 400) {
-    return json({ ok: false, reason: 'http', status: upstream.status, url: finalUrl });
-  }
-  if (type && !type.includes('html') && !type.includes('text/plain')) {
-    return json({ ok: false, reason: 'nothtml', contentType: type, url: finalUrl });
-  }
-  if (/\/login|\/signin|\/sign-in|\/auth\b|accounts\.google|login\.microsoftonline/i.test(finalUrl)) {
-    return json({ ok: false, reason: 'login', url: finalUrl });
-  }
-
+/**
+ * Turn an HTML response into the reader payload.
+ */
+async function extract(res, targetUrl, finalUrl) {
   let title = '';
   let siteName = '';
   let byline = '';
@@ -218,15 +200,13 @@ export async function onRequestGet({ request }) {
         const src = e.getAttribute('src') || e.getAttribute('data-src') || '';
         if (src) {
           try {
-            const abs = new URL(src, base);
-            hosts.add(abs.hostname.replace(/^www\./, ''));
+            hosts.add(new URL(src, base).hostname.replace(/^www\./, ''));
           } catch {}
         }
         const href = e.getAttribute('href') || '';
         if (href) {
           try {
-            const abs = new URL(href, base);
-            hosts.add(abs.hostname.replace(/^www\./, ''));
+            hosts.add(new URL(href, base).hostname.replace(/^www\./, ''));
           } catch {}
         }
 
@@ -281,56 +261,207 @@ export async function onRequestGet({ request }) {
 
   let full = '';
   try {
-    const transformed = rewriter.transform(upstream);
-    full = await transformed.text();
+    full = await rewriter.transform(res).text();
   } catch {
-    return json({ ok: false, reason: 'empty', url: finalUrl });
+    return { ok: false, reason: 'empty', url: finalUrl };
   }
 
-  let body = '';
   const m = /<!--SB-->([\s\S]*)<!--SE-->/.exec(full);
-  body = m ? m[1] : full;
+  let body = m ? m[1] : '';
   if (!m) {
-    // fall back to the <body> element itself
     const b = /<body[^>]*>([\s\S]*)<\/body>/i.exec(full);
     body = b ? b[1] : full;
   }
 
   const text = stripTags(body);
   const chars = text.length;
-
   const longBits = text.split(/[.!?؟\n]+/).filter((x) => x.trim().length >= 40).length;
   if (chars < 220 || (chars < 2500 && longBits < 2)) {
     const looksJs = /enable javascript|javascript is (disabled|required)|turn on javascript|فعّل الجافاسكريبت|تشغيل جافا سكريبت/i.test(text);
-    return json({
-      ok: false,
-      reason: looksJs || scripts > 0 ? 'js' : 'empty',
-      title: title.trim(),
-      url: finalUrl
-    });
+    return { ok: false, reason: looksJs || scripts > 0 ? 'js' : 'empty', title: title.trim(), url: finalUrl, html: full };
   }
 
-  const dir = arabicRatio(text.slice(0, 4000)) > 0.35 ? 'rtl' : 'ltr';
+  return {
+    ok: true,
+    url: targetUrl,
+    finalUrl,
+    title: title.trim() || finalUrl,
+    siteName: siteName.trim(),
+    byline: byline.trim(),
+    excerpt: '',
+    lang: ogLang,
+    dir: arabicRatio(text.slice(0, 4000)) > 0.35 ? 'rtl' : 'ltr',
+    html: tidy(body).slice(0, 900000),
+    text: text.slice(0, 200000),
+    chars,
+    bytes: full.length,
+    removed: { scripts, iframes, hosts: hosts.size }
+  };
+}
 
-  return json(
-    {
-      ok: true,
-      url: target.toString(),
-      finalUrl,
-      title: title.trim() || finalUrl,
-      siteName: siteName.trim(),
-      byline: byline.trim(),
-      excerpt: '',
-      lang: ogLang,
-      dir,
-      html: tidy(body).slice(0, 900000),
-      text: text.slice(0, 200000),
-      chars,
-      bytes: full.length,
-      ms: Date.now() - started,
-      removed: { scripts, iframes, hosts: hosts.size }
-    },
-    200,
-    'public, s-maxage=600, stale-while-revalidate=86400'
-  );
+function textOnly(text, targetUrl, finalUrl, title) {
+  const clean = text.replace(/\r/g, '').trim();
+  if (clean.length < 220) return { ok: false, reason: 'empty', url: finalUrl };
+  const blocks = clean
+    .split(/\n{2,}/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+  const html = blocks
+    .map((b) => {
+      if (/^#{1,6}\s/.test(b)) {
+        const level = (b.match(/^#+/) || ['#'])[0].length;
+        return '<h' + Math.min(level + 1, 6) + '>' + escapeHtml(b.replace(/^#+\s*/, '')) + '</h' + Math.min(level + 1, 6) + '>';
+      }
+      if (/^[-*]\s/m.test(b)) {
+        const items = b
+          .split(/\n/)
+          .map((l) => l.replace(/^[-*]\s*/, '').trim())
+          .filter(Boolean)
+          .map((l) => '<li>' + escapeHtml(l) + '</li>')
+          .join('');
+        return '<ul>' + items + '</ul>';
+      }
+      return '<p>' + escapeHtml(b).replace(/\n/g, '<br>') + '</p>';
+    })
+    .join('\n');
+  return {
+    ok: true,
+    url: targetUrl,
+    finalUrl,
+    title: title || finalUrl,
+    siteName: '',
+    byline: '',
+    excerpt: '',
+    lang: '',
+    dir: arabicRatio(clean.slice(0, 4000)) > 0.35 ? 'rtl' : 'ltr',
+    html,
+    text: clean.slice(0, 200000),
+    chars: clean.length,
+    bytes: clean.length,
+    removed: { scripts: 0, iframes: 0, hosts: 0 },
+    mode: 'text'
+  };
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+export async function onRequestGet({ request }) {
+  const reqUrl = new URL(request.url);
+  const raw = (reqUrl.searchParams.get('url') || '').trim();
+  if (!raw) return json({ ok: false, reason: 'badurl' }, 400);
+
+  let target;
+  try {
+    target = new URL(raw);
+  } catch {
+    return json({ ok: false, reason: 'badurl' }, 400);
+  }
+  if (!/^https?:$/.test(target.protocol) || badHost(target.hostname)) {
+    return json({ ok: false, reason: 'badurl' }, 400);
+  }
+
+  const started = Date.now();
+  const targetStr = target.toString();
+
+  let lastReason = 'network';
+  let ampUrl = '';
+  let sawRefusal = false;
+
+  const identities = [
+    [UA_DESKTOP, 'ar,en;q=0.8,en-US;q=0.7'],
+    [UA_FIREFOX, 'en-US,en;q=0.9,ar;q=0.8'],
+    [UA_PHONE, 'ar,en;q=0.8']
+  ];
+
+  for (const [ua, lang] of identities) {
+    const res = await tryFetch(targetStr, ua, lang);
+    if (!res) {
+      lastReason = 'network';
+      continue;
+    }
+    const finalUrl = res.url || targetStr;
+    const type = (res.headers.get('content-type') || '').toLowerCase();
+
+    if ([401, 403, 429, 451].includes(res.status)) {
+      sawRefusal = true;
+      lastReason = 'refused';
+      try {
+        const peek = await res.clone().text();
+        const amp = /<link[^>]+rel=["']amphtml["'][^>]+href=["']([^"']+)["']/i.exec(peek);
+        if (amp) ampUrl = new URL(decodeEntities(amp[1]), finalUrl).toString();
+      } catch {}
+      continue;
+    }
+    if (res.status >= 400) {
+      lastReason = 'http';
+      const code = res.status;
+      if (code === 404) {
+        return json({ ok: false, reason: 'http', status: code, url: finalUrl });
+      }
+      continue;
+    }
+    if (type && !type.includes('html') && !type.includes('text/plain')) {
+      return json({ ok: false, reason: 'nothtml', contentType: type, url: finalUrl });
+    }
+    if (/\/login|\/signin|\/sign-in|\/auth\b|accounts\.google|login\.microsoftonline/i.test(finalUrl)) {
+      return json({ ok: false, reason: 'login', url: finalUrl });
+    }
+
+    const out = await extract(res, targetStr, finalUrl);
+    if (out.ok) {
+      out.ms = Date.now() - started;
+      return json(out, 200, 'public, s-maxage=600, stale-while-revalidate=86400');
+    }
+    lastReason = out.reason || lastReason;
+    if (!ampUrl && out.html) {
+      const amp = /<link[^>]+rel=["']amphtml["'][^>]+href=["']([^"']+)["']/i.exec(out.html);
+      if (amp) {
+        try {
+          ampUrl = new URL(decodeEntities(amp[1]), finalUrl).toString();
+        } catch {}
+      }
+    }
+  }
+
+  // 2. the page's own AMP variant, when it has one
+  if (ampUrl) {
+    const res = await tryFetch(ampUrl, UA_PHONE, 'ar,en;q=0.8');
+    if (res && res.ok) {
+      const out = await extract(res, targetStr, res.url || ampUrl);
+      if (out.ok) {
+        out.ms = Date.now() - started;
+        out.via = 'amp';
+        return json(out, 200, 'public, s-maxage=600, stale-while-revalidate=86400');
+      }
+      lastReason = out.reason || lastReason;
+    }
+  }
+
+  // 3. text-only extraction service, last resort
+  try {
+    const res = await fetch('https://r.jina.ai/' + targetStr, {
+      signal: AbortSignal.timeout(12000),
+      headers: { accept: 'text/plain', 'user-agent': UA_DESKTOP }
+    });
+    if (res.ok) {
+      const txt = await res.text();
+      const firstLine = (txt.match(/^Title:\s*(.+)$/m) || [])[1] || '';
+      const body = txt.replace(/^Title:.*$/m, '').replace(/^URL Source:.*$/m, '').replace(/^Markdown Content:\s*$/m, '');
+      const out = textOnly(body, targetStr, targetStr, firstLine.trim());
+      if (out.ok) {
+        out.ms = Date.now() - started;
+        out.via = 'text';
+        return json(out, 200, 'public, s-maxage=600');
+      }
+    }
+  } catch {}
+
+  return json({
+    ok: false,
+    reason: sawRefusal ? 'refused' : lastReason,
+    url: targetStr,
+    ms: Date.now() - started
+  });
 }
