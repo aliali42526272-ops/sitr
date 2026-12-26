@@ -77,12 +77,20 @@ function decodeEntities(s) {
 
 function tidy(html) {
   let out = html;
-  for (let i = 0; i < 3; i++) {
-    out = out
-      .replace(/<(li|p|div|span|ul|ol|figure|figcaption|td|th|blockquote|h[1-6])\b[^>]*>\s*<\/\1>/gi, '')
-      .replace(/<(li|p|div|span|ul|ol|figure|td|th)\b[^>]*>(?:\s|&nbsp;|<!--[^>]*-->)*<\/\1>/gi, '');
+  for (let pass = 0; pass < 4; pass++) {
+    let changed = false;
+    out = out.replace(/<(li|p|div|figure|blockquote|section|ul|ol|table)\b[^>]*>([\s\S]*?)<\/\1>/gi, (m, tag, inner) => {
+      const txt = inner.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').trim();
+      const hasMedia = /<(img|hr)\b/i.test(inner);
+      if (!txt && !hasMedia) {
+        changed = true;
+        return '';
+      }
+      return m;
+    });
+    if (!changed) break;
   }
-  return out;
+  return out.replace(/\n{3,}/g, '\n\n');
 }
 
 function stripTags(html) {
@@ -291,7 +299,8 @@ export async function onRequestGet({ request }) {
   const text = stripTags(body);
   const chars = text.length;
 
-  if (chars < 220) {
+  const longBits = text.split(/[.!?؟\n]+/).filter((x) => x.trim().length >= 40).length;
+  if (chars < 220 || (chars < 2500 && longBits < 2)) {
     const looksJs = /enable javascript|javascript is (disabled|required)|turn on javascript|فعّل الجافاسكريبت|تشغيل جافا سكريبت/i.test(text);
     return json({
       ok: false,
