@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="ar" dir="rtl" data-theme="system" data-size="2">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sitr — متصفح بيحمي خصوصيتك</title>
-<meta name="description" content="سر متصفح بيقرا الصفحة على السيرفر وبيبعتلك النص بس. الإعلانات والمتتبعات ما بتوصلش جهازك أصلاً.">
+<meta name="description" content="Sitr متصفح بيقرا الصفحة على السيرفر وبيبعتلك النص بس. الإعلانات والمتتبعات ما بتوصلش جهازك أصلاً.">
 <meta name="theme-color" content="#0a0a0a">
 <meta name="color-scheme" content="light dark">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -14,40 +14,48 @@
 </head>
 <body>
 <div class="app" id="app">
-  <header class="top">
-    <button class="brand" id="btn-home" aria-label="Sitr" title="Sitr">Sitr</button>
-    <div class="nav" role="group">
-      <button class="ic" id="btn-back" aria-label="رجوع" title="رجوع">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+
+  <div class="tabstrip">
+    <div class="tabs" id="tabbar"></div>
+    <button class="ic newtab" id="btn-newtab" aria-label="تبويب جديد" title="تبويب جديد">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+    </button>
+  </div>
+
+  <div class="toolbar">
+    <button class="ic" id="btn-back" aria-label="رجوع" title="رجوع">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+    <button class="ic" id="btn-fwd" aria-label="تقدم" title="تقدم">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+
+    <form class="omni" id="omni" autocomplete="off">
+      <button class="shield" id="btn-shield" type="button" aria-label="اللي اتحجب" title="اللي اتحجب">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.2-2.9 7.6-7 9-4.1-1.4-7-4.8-7-9V6l7-3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
+        <span id="shieldcount">0</span>
       </button>
-      <button class="ic" id="btn-fwd" aria-label="تقدم" title="تقدم">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
-      <button class="ic" id="btn-reload" aria-label="تحديث" title="تحديث">
+      <input id="addr" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocapitalize="off" autocomplete="off" dir="auto" placeholder="لينك أو سؤال">
+      <button class="ic reload" id="btn-reload" type="button" aria-label="تحديث" title="تحديث">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 10-2.6 6M20 5v6h-6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-    </div>
-    <form class="omni" id="omni" autocomplete="off">
-      <input id="addr" type="text" inputmode="url" enterkeyhint="go" spellcheck="false" autocapitalize="off" autocomplete="off" dir="auto" placeholder="لينك أو سؤال">
       <button class="go" type="submit" aria-label="افتح">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
     </form>
-    <button class="ic tabs-btn" id="btn-tabs" aria-label="التبويبات" title="التبويبات">
-      <span id="tabcount">1</span>
+
+    <button class="ic" id="btn-settings" aria-label="الإعدادات" title="الإعدادات">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 3.5v2.2M12 18.3v2.2M4.9 7.6l1.9 1.1M17.2 15.3l1.9 1.1M4.9 16.4l1.9-1.1M17.2 8.7l1.9-1.1" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
     </button>
-    <button class="ic" id="btn-menu" aria-label="القائمة" title="القائمة">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-    </button>
-  </header>
-  <div class="tabbar" id="tabbar" hidden></div>
+  </div>
+
   <main id="view" class="view" aria-live="polite"></main>
 </div>
 
-<div class="menu" id="menu" hidden>
-  <button data-act="lang" id="menu-lang">English</button>
-  <button data-act="about" id="menu-about">عن سر</button>
-  <button data-act="install" id="menu-install">ثبّت على الشاشة</button>
+<div class="pop" id="shieldpop" hidden></div>
+
+<div class="sheet" id="settings" hidden>
+  <div class="sheet-in" id="settings-in"></div>
 </div>
 
 <div class="sheet" id="sheet" hidden>
