@@ -206,12 +206,6 @@ export async function onRequestGet({ request }) {
           e.removeAndKeepContent();
           return;
         }
-        // drop obvious page furniture by class/id
-        const cls = (e.getAttribute('class') || '') + ' ' + (e.getAttribute('id') || '');
-        if (cls.trim() && BOILER.test(cls) && tag !== 'body') {
-          e.remove();
-          return;
-        }
         const allow = ATTRS[tag] || [];
         const src = e.getAttribute('src') || e.getAttribute('data-src') || '';
         if (src) {
