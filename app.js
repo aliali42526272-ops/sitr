@@ -770,7 +770,8 @@ function wire() {
     const v = $('#addr').value.trim();
     if (v) load(activeTab(), v);
   });
-  $('#btn-home').addEventListener('click', () => { newTab(null); });
+  const home = $('#btn-home');
+  if (home) home.addEventListener('click', () => newTab(null));
   $('#btn-back').addEventListener('click', () => goBack(activeTab()));
   $('#btn-fwd').addEventListener('click', () => goForward(activeTab()));
   $('#btn-reload').addEventListener('click', () => {
